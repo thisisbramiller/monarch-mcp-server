@@ -210,3 +210,63 @@ async def get_cashflow_summary(
         return json_success(summary)
     except Exception as e:
         return json_error("get_cashflow_summary", e)
+
+
+@mcp.tool()
+async def get_aggregate_snapshots(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    account_type: Optional[str] = None,
+) -> str:
+    """Get aggregate net worth snapshots over a date range (raw time series).
+
+    Returns the raw aggregateSnapshots series (net worth per day). For a
+    formatted summary with change/high/low, use get_net_worth.
+
+    Args:
+        start_date: Start date in YYYY-MM-DD format.
+        end_date: End date in YYYY-MM-DD format.
+        account_type: Optional account type filter (e.g., "brokerage").
+    """
+    try:
+        client = await get_monarch_client()
+
+        params: Dict[str, Any] = {}
+        if start_date:
+            params["start_date"] = start_date
+        if end_date:
+            params["end_date"] = end_date
+        if account_type:
+            params["account_type"] = account_type
+
+        result = await client.get_aggregate_snapshots(**params)
+        return json_success(result)
+    except Exception as e:
+        return json_error("get_aggregate_snapshots", e)
+
+
+@mcp.tool()
+async def get_account_snapshots_by_type(
+    start_date: str,
+    end_date: Optional[str] = None,
+    timeframe: str = "month",
+) -> str:
+    """Get raw account snapshots grouped by account type over time.
+
+    For a formatted breakdown with current balances and totals, use
+    get_net_worth_by_account_type.
+
+    Args:
+        start_date: Start date in YYYY-MM-DD format.
+        end_date: Accepted for compatibility; the upstream client derives the
+            range from start_date + timeframe, so end_date is informational only.
+        timeframe: Granularity, "month" or "year" (default: "month").
+    """
+    try:
+        client = await get_monarch_client()
+        result = await client.get_account_snapshots_by_type(
+            start_date=start_date, timeframe=timeframe
+        )
+        return json_success(result)
+    except Exception as e:
+        return json_error("get_account_snapshots_by_type", e)

@@ -351,3 +351,21 @@ async def create_manual_account(
         return json_success(result)
     except Exception as e:
         return json_error("create_manual_account", e)
+
+
+@mcp.tool()
+async def get_account_history(account_id: str) -> str:
+    """Get the raw balance history for a specific account.
+
+    For a formatted summary (current/earliest/change/high/low) use
+    get_account_balance_history.
+
+    Args:
+        account_id: The account ID (use get_accounts to find IDs).
+    """
+    try:
+        client = await get_monarch_client()
+        history = await client.get_account_history(account_id=int(account_id))
+        return json_success(history)
+    except Exception as e:
+        return json_error("get_account_history", e)
