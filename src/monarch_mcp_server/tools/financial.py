@@ -184,3 +184,29 @@ async def get_net_worth_by_account_type(
         return json_success(formatted)
     except Exception as e:
         return json_error("get_net_worth_by_account_type", e)
+
+
+@mcp.tool()
+async def get_cashflow_summary(
+    start_date: Optional[str] = None, end_date: Optional[str] = None
+) -> str:
+    """
+    Get a compact cashflow summary (income, expenses, and savings totals) for a period.
+
+    Args:
+        start_date: Start date in YYYY-MM-DD format
+        end_date: End date in YYYY-MM-DD format
+    """
+    try:
+        client = await get_monarch_client()
+
+        filters: Dict[str, Any] = {}
+        if start_date:
+            filters["start_date"] = start_date
+        if end_date:
+            filters["end_date"] = end_date
+
+        summary = await client.get_cashflow_summary(**filters)
+        return json_success(summary)
+    except Exception as e:
+        return json_error("get_cashflow_summary", e)

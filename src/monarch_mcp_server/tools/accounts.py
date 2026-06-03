@@ -248,3 +248,106 @@ async def upload_account_balance_history(
         })
     except Exception as e:
         return json_error("upload_account_balance_history", e)
+
+
+@mcp.tool()
+async def refresh_accounts_and_wait(
+    account_ids: Optional[List[str]] = None, timeout: int = 120
+) -> str:
+    """Request an account refresh and wait until it completes (or times out).
+
+    Unlike refresh_accounts (fire-and-forget), this blocks until Monarch reports
+    the refresh finished, then returns whether it completed within the timeout.
+
+    Args:
+        account_ids: Specific account IDs to refresh. If omitted or empty,
+            refreshes all active, non-hidden accounts.
+        timeout: Maximum seconds to wait for completion (default: 120).
+    """
+    try:
+        client = await get_monarch_client()
+        if not account_ids:
+            accounts = await client.get_accounts()
+            account_ids = [
+                a["id"]
+                for a in accounts.get("accounts", [])
+                if (
+                    a.get("isActive", not a.get("deactivatedAt"))
+                    and not a.get("isHidden")
+                )
+            ]
+        if not account_ids:
+            return json_success(
+                {"completed": False, "message": "No active, visible accounts to refresh"}
+            )
+        completed = await client.request_accounts_refresh_and_wait(
+            account_ids, timeout=timeout
+        )
+        return json_success(
+            {
+                "completed": completed,
+                "account_count": len(account_ids),
+                "timeout": timeout,
+            }
+        )
+    except Exception as e:
+        return json_error("refresh_accounts_and_wait", e)
+
+
+@mcp.tool()
+async def get_recent_account_balances(start_date: Optional[str] = None) -> str:
+    """Get the recent daily balance for every account.
+
+    Lighter than get_accounts for trend snapshots.
+
+    Args:
+        start_date: ISO date (YYYY-MM-DD) to start from. Defaults to the last 31 days.
+    """
+    try:
+        client = await get_monarch_client()
+        balances = await client.get_recent_account_balances(start_date=start_date)
+        return json_success(balances)
+    except Exception as e:
+        return json_error("get_recent_account_balances", e)
+
+
+@mcp.tool()
+async def get_institutions() -> str:
+    """Get all linked financial institutions and their connection status."""
+    try:
+        client = await get_monarch_client()
+        institutions = await client.get_institutions()
+        return json_success(institutions)
+    except Exception as e:
+        return json_error("get_institutions", e)
+
+
+@mcp.tool()
+async def create_manual_account(
+    account_name: str,
+    account_type: str,
+    account_sub_type: str,
+    is_in_net_worth: bool = True,
+    account_balance: float = 0.0,
+) -> str:
+    """Create a manual account in Monarch Money (for accounts without Plaid access).
+
+    Args:
+        account_name: Display name for the account.
+        account_type: Account type (e.g., 'depository', 'credit', 'loan', 'brokerage').
+        account_sub_type: Account subtype (e.g., 'checking', 'savings', 'credit_card').
+        is_in_net_worth: Whether to include in net worth (default: True).
+        account_balance: Opening balance (default: 0).
+    """
+    try:
+        client = await get_monarch_client()
+        result = await client.create_manual_account(
+            account_type=account_type,
+            account_sub_type=account_sub_type,
+            is_in_net_worth=is_in_net_worth,
+            account_name=account_name,
+            account_balance=account_balance,
+        )
+        return json_success(result)
+    except Exception as e:
+        return json_error("create_manual_account", e)
