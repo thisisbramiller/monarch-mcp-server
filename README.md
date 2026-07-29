@@ -135,26 +135,40 @@ My MonarchMoney referral: https://www.monarchmoney.com/referral/ufmn0r83yf?r_sou
 
 **Important**: For security and MFA support, authentication is done outside of Claude.
 
-#### Option A: Email/Password Login
+Open a terminal and run:
 
-Open Terminal and run:
-
-**Using `python`**:
 ```bash
 cd /path/to/your/monarch-mcp-server
-python login_setup.py
+uv run python login_setup.py        # or: python login_setup.py
 ```
 
-**Using `uv`**:
-```bash
-cd /path/to/your/monarch-mcp-server
-uv run python login_setup.py
-```
+The script offers three login paths:
 
-Follow the prompts:
-- Enter your Monarch Money email and password
-- Provide 2FA code if you have MFA enabled
-- Session will be saved automatically
+#### Option 1 (recommended): Session cookies from your browser
+
+Long-lived sessions, supports SSO accounts, and sidesteps Cloudflare CAPTCHA gates on programmatic login. Steps:
+
+1. Log in to https://app.monarch.com in Chrome or Firefox.
+2. Open DevTools (F12) → Network tab.
+3. Click any request whose Name starts with `graphql` (or any request to `api.monarch.com`).
+4. Scroll to Request Headers, find the `cookie:` header, and copy the full value.
+5. Paste it into the prompt.
+
+The script verifies the cookies against the live API before saving them to your system keyring.
+
+#### Option 2: Email and password
+
+Standard interactive login. The script handles:
+
+- Email verification codes (Monarch may send one for a new device session even when MFA is off).
+- TOTP MFA codes if you have MFA enabled.
+- Cloudflare CAPTCHA detection: if Monarch blocks programmatic login, the script tells you to switch to option 1.
+
+The resulting long-lived session token is saved to your system keyring.
+
+#### Option 3: Legacy session token paste
+
+Kept for users with an existing token captured before the May 2026 API change. Monarch may no longer accept token-only auth on the GraphQL endpoint; if the verification call returns 401, fall back to option 1.
 
 ### 3. Start Using
 
@@ -231,6 +245,7 @@ Once authenticated, use these tools directly in Claude Desktop or Claude Code:
 
 ### 🔐 Secure Authentication
 - **One-Time Setup**: Authenticate once, use for weeks/months
+- **Email OTP Support**: Handles Monarch's email verification flow for new devices/sessions
 - **MFA Support**: Full support for two-factor authentication
 - **SSO/Google sign-in**: Use `monarch_login_with_token` to paste a session token from your browser
 - **Session Persistence**: No need to re-authenticate frequently
@@ -402,11 +417,17 @@ If you see "Authentication needed" errors:
 2. Restart Claude Desktop or Claude Code
 3. Try using a tool like `get_accounts`
 
-### Session Expired
-Sessions last for weeks, but if expired:
-1. Run the same setup command again: `python login_setup.py` (or `uv run python login_setup.py`)
-2. Enter your credentials and 2FA code
-3. Session will be refreshed automatically
+### Email Verification Required
+Monarch may require an email one-time code for a new device or session, even if MFA is not enabled. If you see an email-code prompt:
+1. Check the email address on your Monarch account
+2. Enter the one-time code in `login_setup.py`
+3. Let the script finish so it can save the reusable token to your system keyring
+
+### Session Expired or 401 within an hour
+If your session dies quickly (under a couple of hours), the most common cause is that Monarch returned a short-lived token. The login script now requests `trusted_device=True` and rejects any short-lived token, so a fresh login produces a long-lived session. If you re-run `login_setup.py` and the issue persists, switch to option 1 (browser cookies); cookie sessions track the lifetime of the underlying browser login.
+
+### Cloudflare CAPTCHA on login
+If `login_setup.py` reports "Programmatic login is blocked by Cloudflare CAPTCHA", choose option 1 (browser cookies) instead. Email/password POSTs to Monarch's login endpoint are sometimes gated by Cloudflare for unfamiliar IPs or rapid retries; cookie-based auth bypasses that endpoint entirely.
 
 ### `'Context' object has no attribute 'elicit'`
 The `monarch_login` and `monarch_login_with_token` tools require the MCP Python SDK 1.10.0 or newer (released June 2025). If your environment cached an older `mcp` install, refresh it:
@@ -419,6 +440,7 @@ Then fully quit and reopen Claude Desktop or Claude Code so it relaunches the se
 
 ### Common Error Messages
 - **"No valid session found"**: Run `python login_setup.py` (or `uv run python login_setup.py`) 
+- **"Monarch sent a one-time code to your email"**: Run `python login_setup.py` and complete email verification
 - **"Invalid account ID"**: Use `get_accounts` to see valid account IDs
 - **"Date format error"**: Use YYYY-MM-DD format for dates
 
@@ -429,23 +451,29 @@ Then fully quit and reopen Claude Desktop or Claude Code so it relaunches the se
 monarch-mcp-server/
 ├── src/monarch_mcp_server/
 │   ├── __init__.py
-│   └── server.py          # Main server implementation
-├── login_setup.py         # Email/password authentication script
+│   ├── app.py             # FastMCP app instance and entry point
+│   ├── client.py          # Cached MonarchMoney client factory
+│   ├── monarch_auth.py    # Current Monarch auth compatibility (host, email OTP, device-uuid)
+│   ├── secure_session.py  # Keyring-backed token storage (file fallback)
+│   ├── server.py          # Backward-compatibility shim re-exporting the tools
+│   └── tools/             # MCP tools grouped by domain (accounts, transactions, budgets, …)
+├── login_setup.py         # Terminal authentication script
 ├── pyproject.toml         # Project configuration
 ├── requirements.txt       # Dependencies
 └── README.md             # This documentation
 ```
 
 ### Session Management
-- Sessions are stored securely in `.mm/mm_session.pickle`
-- Automatic session discovery and loading
+- Session tokens are stored securely in the system keyring (with an automatic file fallback for environments without a keyring backend)
+- The `device-uuid` captured at login is stored alongside the token so it reloads cleanly
 - Sessions persist across Claude Desktop and Claude Code restarts
 - No need for frequent re-authentication
 
 ### Security Features
 - Credentials never transmitted through Claude Desktop or Claude Code
 - MFA/2FA fully supported
-- Session files are encrypted
+- Email verification codes are handled only in the terminal setup script
+- Session tokens are stored in the system keyring
 - Authentication handled in secure terminal environment
 
 ### Recommended: require approval for mutating tools
