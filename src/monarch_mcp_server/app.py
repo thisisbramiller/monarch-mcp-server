@@ -2,7 +2,7 @@
 
 import logging
 
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -28,7 +28,10 @@ def main() -> None:
     """Main entry point for the server."""
     logger.info("Starting Monarch Money MCP Server...")
     try:
-        mcp.run()
+        # Be explicit: Claude Code speaks stdio. FastMCP 3 resolves
+        # transport=None at runtime, so pin it here rather than inherit
+        # whatever the installed version happens to default to.
+        mcp.run(transport="stdio", show_banner=False)
     except Exception as e:
         logger.error(f"Failed to run server: {str(e)}")
         raise
